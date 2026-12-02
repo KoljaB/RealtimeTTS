@@ -3,6 +3,8 @@ from openai import OpenAI
 from typing import Union
 import pyaudio
 import time
+import warnings
+from datetime import date
 from os import getenv
 
 # ANSI escape codes for colors
@@ -10,6 +12,26 @@ COLOR_GREEN = "\033[92m"   # Green for text messages
 COLOR_YELLOW = "\033[93m"  # Yellow for time messages
 COLOR_WHITE = "\033[97m"   # White for all else
 COLOR_RESET = "\033[0m"
+
+OPENAI_RETIRED_MODELS = {
+    "tts-1": date(2027, 1, 6),
+    "tts-1-hd": date(2027, 1, 6),
+    "gpt-4o-mini-tts": date(2027, 1, 6)
+}
+OPENAI_API_HOST = "api.openai.com"
+
+def openai_retirement_date(model: str):
+    """
+    Returns the date OpenAI shuts down 'model' on its own API, or None.
+
+    Dated snapshots like "gpt-4o-mini-tts-2025-12-15" share the date of their base model.
+    """
+    if model in OPENAI_RETIRED_MODELS:
+        return OPENAI_RETIRED_MODELS[model]
+    for name, shutdown in OPENAI_RETIRED_MODELS.items():
+        if model.startswith(name + "-20"):
+            return shutdown
+    return None
 
 class OpenAIVoice:
     def __init__(self, name):
@@ -36,6 +58,9 @@ class OpenAIEngine(BaseEngine):
 
         Args:
             model (str, optional): The model to use for speech synthesis.
+            OpenAI shuts down tts-1, tts-1-hd and gpt-4o-mini-tts on its own API on January 6, 2027;
+            a FutureWarning is raised when one of them is used against api.openai.com. OpenAI-compatible servers
+            selected with api_url are not affected.
               Available models: gpt-4o-mini-tts, tts-1-hd and tts-1. Defaults to "tts-1".
             voice (str, optional): The voice to use for speech synthesis.
               Available voices: "alloy", "ash", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer"
@@ -66,6 +91,32 @@ class OpenAIEngine(BaseEngine):
         self.client = OpenAI(api_key=api_key, base_url=api_url)
         # Assuming queue is defined elsewhere or should be initialized
         self.queue = None
+        self._warn_if_model_retired()
+
+    def _uses_openai_api(self) -> bool:
+        """
+        True when requests go to OpenAI itself rather than a compatible server.
+        """
+        return self.client.base_url.host == OPENAI_API_HOST
+
+    def _warn_if_model_retired(self):
+        """Warns when a model OpenAI shuts down is used against OpenAI's own API."""
+        shutdown = openai_retirement_date(self.model)
+        if shutdown is None or not self._uses_openai_api():
+            return
+        when = f"{shutdown:%B} {shutdown.day}, {shutdown.year}"
+        if date.today() >= shutdown:
+            status = f'OpenAI shut down the "{self.model}" model on {when}; requests that use it fail.'
+        else:
+            status = f'OpenAI will shut down the "{self.model}" model on {when}; requests that use it will fail.'
+        warnings.warn(
+            f"{status} See https://developers.openai.com/api/docs/deprecations. "
+            "OpenAI-compatible servers selected with api_url are not affected.",
+            FutureWarning,
+            # Point at the user's OpenAIEngine(...) call: this method, __init__,
+            # then BaseInitMeta.__call__ sit in between.
+            stacklevel=4,
+        )
 
     def set_instructions(self, instructions: str):
         """
