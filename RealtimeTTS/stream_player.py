@@ -487,6 +487,11 @@ class StreamPlayer:
         self.seconds_played = 0
         self.volume = 1.0  # Default volume at 100%
 
+    def reset_word_timing(self):
+        """Restart word timing at zero for a new play() call."""
+        self.seconds_played = 0
+        self.timings_list.clear()
+
     def _play_mpeg_chunk(self, chunk):
         """
         Plays a chunk of audio data using mpv.
