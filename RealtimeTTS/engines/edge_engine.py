@@ -2,11 +2,8 @@ from .base_engine import BaseEngine
 from edge_tts import Communicate, list_voices
 import asyncio
 from typing import Union
-import queue
 import threading
-import subprocess
 import pyaudio
-import asyncio
 
 
 class EdgeVoice:
@@ -97,7 +94,7 @@ class EdgeEngine(BaseEngine):
             sentence_count (int): The count of sentences synthesized so far, used for tracking progress.
 
         Returns:
-            bool: True if successful, False otherwise.
+            bool: Whether at least one non-empty audio chunk was queued.
         """
         super().synthesize(text, sentence_count)
 
@@ -113,20 +110,18 @@ class EdgeEngine(BaseEngine):
             volume=f"{'+' if self.volume >= 0 else ''}{self.volume}%",
             pitch=f"{'+' if self.pitch >= 0 else ''}{self.pitch}Hz",
             proxy=None,
-        )        
-        # Create queue for passing chunks between async and sync code
-        chunk_queue = queue.Queue()
-        
-        # Function to run async stream in separate thread
+        )
+        audio_queued = False
+
         async def process_stream():
+            nonlocal audio_queued
             try:
                 async for chunk in communicate.stream():
-                    if chunk["type"] == "audio":
+                    if chunk["type"] == "audio" and chunk["data"]:
                         self.queue.put(chunk["data"])
+                        audio_queued = True
             except Exception as e:
                 print(f"Stream processing error: {e}")
-                chunk_queue.put(None)
-                return False
 
         # Start async processing in thread
         def run_async_stream():
@@ -136,7 +131,8 @@ class EdgeEngine(BaseEngine):
         thread.start()
         thread.join()
 
-        return True
+        # Replaying the whole sentence would duplicate any audio already queued.
+        return audio_queued
 
     def get_voices(self):
         """
