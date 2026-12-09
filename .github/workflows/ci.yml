@@ -71,6 +71,7 @@ jobs:
           tests/test_sentence_tokenizer_defaults.py
           tests/test_stream_language.py
           tests/test_stream_player_stop.py
+          tests/test_engine_fallback.py
           tests/test_text_to_stream_alignment.py
 
       - name: Run Studio JavaScript regression tests
