@@ -374,13 +374,13 @@ class AzureEngine(BaseEngine):
         """
         if isinstance(voice, AzureVoice):
             self.voice_name = voice.full_name
-            self.language = self.voice_name[:5]
+            self.language = voice.locale
         else:
             installed_voices = self.get_voices()
             for installed_voice in installed_voices:
                 if voice in installed_voice.full_name:
                     self.voice_name = installed_voice.full_name
-                    self.language = self.voice_name[:5]
+                    self.language = installed_voice.locale
 
     def set_voice_parameters(self, **voice_parameters):
         """
