@@ -1,10 +1,13 @@
 import queue
 import threading
 import types
+from unittest.mock import patch
 
 import numpy as np
+import pyaudio
+import pytest
 
-from RealtimeTTS.stream_player import StreamPlayer
+from RealtimeTTS.stream_player import AudioConfiguration, StreamPlayer
 
 
 class _EmptyBuffer:
@@ -69,6 +72,29 @@ def test_immediate_stop_joins_and_cleans_up_playback_thread():
     assert player.immediate_stop.is_set() is False
 
 
+@pytest.mark.parametrize("chunk_size", [1, 6, 9])
+def test_playout_preserves_complete_stereo_frames(chunk_size):
+    config = AudioConfiguration(
+        format=pyaudio.paInt16, channels=2, playout_chunk_size=chunk_size
+    )
+    writes = []
+    with patch("RealtimeTTS.stream_player.AudioStream") as audio_stream:
+        stream = audio_stream.return_value
+        stream.config = config
+        stream.actual_sample_rate = config.rate
+        stream.pyaudio_instance.get_sample_size.return_value = 2
+        stream.stream.write.side_effect = writes.append
+        player = StreamPlayer(queue.Queue(), queue.Queue(), config)
+
+    player.volume = 0.5
+    samples = np.arange(20, dtype=np.int16)
+    player._play_wav_chunk(samples.tobytes())
+
+    assert all(len(chunk) % 4 == 0 for chunk in writes)
+    assert len(writes[0]) == max(4, chunk_size // 4 * 4)
+    assert b"".join(writes) == (samples // 2).tobytes()
+
+
 class _CountingStream:
     """Records the total number of bytes handed to the audio device."""
 
@@ -82,8 +108,6 @@ class _CountingStream:
 def _play_one_second(source_rate, device_rate):
     """Feed one second of int16 mono audio at ``source_rate`` into a player
     whose device runs at ``device_rate`` and return (player, stream)."""
-    import pyaudio
-
     player = object.__new__(StreamPlayer)
     player.muted = False
     player.volume = 1.0
