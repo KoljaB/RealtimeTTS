@@ -568,6 +568,10 @@ class StreamPlayer:
                     self.audio_stream.config.frames_per_buffer * sample_width * channels
                 )
 
+        # A playout size in bytes may split a sample or an interleaved frame.
+        frame_size = sample_width * channels
+        sub_chunk_size = max(frame_size, sub_chunk_size - sub_chunk_size % frame_size)
+
         for i in range(0, len(chunk), sub_chunk_size):
             sub_chunk = chunk[i: i + sub_chunk_size]
 
