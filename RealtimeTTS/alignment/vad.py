@@ -218,7 +218,9 @@ def clamp_and_merge_speech_segments(
     for segment in segments:
         start = max(0.0, float(segment.start_time) - tolerance_seconds)
         end = min(duration_seconds, float(segment.end_time) + tolerance_seconds)
-        if end - start >= min_duration_seconds:
+        duration = end - start
+        # Subtracting frame times can put an exact-length run just below the minimum.
+        if duration >= min_duration_seconds or math.isclose(duration, min_duration_seconds):
             normalized.append(SpeechSegment(start, end))
 
     normalized.sort(key=lambda item: item.start_time)
@@ -275,7 +277,7 @@ def _active_frames_to_segments(
             segments.append(
                 SpeechSegment(
                     start_index * hop_duration_seconds,
-                    index * hop_duration_seconds + frame_duration_seconds,
+                    (index - 1) * hop_duration_seconds + frame_duration_seconds,
                 )
             )
             start_index = None
@@ -284,7 +286,7 @@ def _active_frames_to_segments(
         segments.append(
             SpeechSegment(
                 start_index * hop_duration_seconds,
-                len(active) * hop_duration_seconds + frame_duration_seconds,
+                (len(active) - 1) * hop_duration_seconds + frame_duration_seconds,
             )
         )
     return segments
