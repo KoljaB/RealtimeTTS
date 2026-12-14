@@ -15,6 +15,7 @@ from RealtimeTTS.alignment.ctc import (
 )
 from RealtimeTTS.alignment.torchaudio_fa import normalize_mms_fa_text
 from RealtimeTTS.alignment.vad import (
+    EnergyVoiceActivityDetector,
     clamp_and_merge_speech_segments,
     speech_segments_to_frame_mask,
 )
@@ -80,6 +81,39 @@ def test_ctc_nonblank_frame_mask_moves_text_out_of_silence():
 
     assert unmasked[0].start_frame == 0
     assert masked[0].start_frame == 3
+
+
+def test_energy_vad_ends_at_last_active_window():
+    audio = np.zeros(1600, dtype=np.float32)
+    audio[:480] = 1.0
+    # The active 20 ms windows start at 0, 10 and 20 ms, not 30 ms.
+    assert EnergyVoiceActivityDetector().detect_speech(audio, 16000) == [
+        SpeechSegment(0.0, 0.04)
+    ]
+
+
+def test_energy_vad_does_not_count_an_extra_hop_toward_minimum_duration():
+    audio = np.zeros(1600, dtype=np.float32)
+    audio[:320] = 1.0
+    # Two overlapping windows span only 30 ms, below the 40 ms minimum.
+    assert EnergyVoiceActivityDetector().detect_speech(audio, 16000) == []
+
+
+def test_energy_vad_keeps_exact_minimum_duration_after_leading_silence():
+    # 60 ms minus 20 ms is slightly less than 40 ms in floating point.
+    audio = np.zeros(1600, dtype=np.float32)
+    audio[480:800] = 1.0
+    assert EnergyVoiceActivityDetector().detect_speech(audio, 16000) == [
+        SpeechSegment(0.02, 0.06)
+    ]
+
+
+def test_energy_vad_ends_at_last_complete_frame_when_still_active():
+    # The last full window in 65 ms of audio ends at 60 ms.
+    audio = np.ones(1040, dtype=np.float32)
+    assert EnergyVoiceActivityDetector().detect_speech(audio, 16000) == [
+        SpeechSegment(0.0, 0.06)
+    ]
 
 
 def test_vad_tolerance_expands_speech_frame_mask():
