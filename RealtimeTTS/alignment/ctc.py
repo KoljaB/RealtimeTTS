@@ -56,10 +56,13 @@ def ctc_forced_align(
     states = _ctc_states(targets, blank_id)
     state_count = len(states)
     neg_inf = -np.inf
-    scores = np.full((frame_count, state_count), neg_inf, dtype=np.float64)
-    backptr = np.full((frame_count, state_count), -1, dtype=np.int32)
+    # Only the preceding frame contributes to the next Viterbi scores. Keep
+    # one byte per frame/state for backtracking: stay, advance one, or skip.
+    previous = np.full(state_count, neg_inf, dtype=np.float64)
+    current = np.empty_like(previous)
+    backptr = np.full((frame_count, state_count), -1, dtype=np.int8)
 
-    scores[0, 0] = _emission_score(
+    previous[0] = _emission_score(
         log_probs,
         0,
         blank_id,
@@ -68,7 +71,7 @@ def ctc_forced_align(
         nonblank_forbidden_penalty,
     )
     if state_count > 1:
-        scores[0, 1] = _emission_score(
+        previous[1] = _emission_score(
             log_probs,
             0,
             states[1],
@@ -78,16 +81,17 @@ def ctc_forced_align(
         )
 
     for frame in range(1, frame_count):
+        current.fill(neg_inf)
         for state in range(state_count):
-            candidates = [(scores[frame - 1, state], state)]
+            candidates = [(previous[state], state)]
             if state > 0:
-                candidates.append((scores[frame - 1, state - 1], state - 1))
+                candidates.append((previous[state - 1], state - 1))
             if (
                 state > 1
                 and states[state] != blank_id
                 and states[state] != states[state - 2]
             ):
-                candidates.append((scores[frame - 1, state - 2], state - 2))
+                candidates.append((previous[state - 2], state - 2))
 
             best_score, best_state = max(candidates, key=lambda item: item[0])
             if np.isneginf(best_score):
@@ -102,12 +106,13 @@ def ctc_forced_align(
             )
             if np.isneginf(emission_score):
                 continue
-            scores[frame, state] = best_score + emission_score
-            backptr[frame, state] = best_state
+            current[state] = best_score + emission_score
+            backptr[frame, state] = state - best_state
+        previous, current = current, previous
 
-    end_candidates = [(scores[-1, state_count - 1], state_count - 1)]
+    end_candidates = [(previous[state_count - 1], state_count - 1)]
     if state_count > 1:
-        end_candidates.append((scores[-1, state_count - 2], state_count - 2))
+        end_candidates.append((previous[state_count - 2], state_count - 2))
     best_final_score, best_final_state = max(end_candidates, key=lambda item: item[0])
     if np.isneginf(best_final_score):
         raise ValueError("no valid CTC alignment path found")
@@ -228,9 +233,10 @@ def _backtrack_path(backptr: np.ndarray, final_state: int) -> list[int]:
     state = final_state
     for frame in range(backptr.shape[0] - 1, 0, -1):
         path[frame] = state
-        state = int(backptr[frame, state])
-        if state < 0:
+        step = int(backptr[frame, state])
+        if step < 0 or step > state:
             raise ValueError("invalid CTC backpointer path")
+        state -= step
     path[0] = state
     return path
 
