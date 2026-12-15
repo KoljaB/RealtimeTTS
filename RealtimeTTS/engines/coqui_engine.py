@@ -880,8 +880,8 @@ class CoquiEngine(BaseEngine):
         if self.prepare_text_callback:
             return self.prepare_text_callback(text)
 
-        # Remove every non-alphanumeric character at the start of the text
-        text = re.sub(r'^[^a-zA-Z0-9]+', '', text)
+        # Remove every non-alphanumeric character at the start of the text, in any script
+        text = re.sub(r'^[\W_]+', '', text)
 
         text = text.strip()
         text = text.replace("—", "-").replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'").replace("…", "...")
@@ -896,7 +896,7 @@ class CoquiEngine(BaseEngine):
         text = re.sub(" +", " ", text) # Remove extra spaces
 
         # Again remove every non-alphanumeric character at the start of the text bcs maybe something has been replaced
-        text = re.sub(r'^[^a-zA-Z0-9]+', '', text)
+        text = re.sub(r'^[\W_]+', '', text)
 
         try:
             if len(text) > 2 and text[-1] in ["."]:
