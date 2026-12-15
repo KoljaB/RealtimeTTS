@@ -38,6 +38,20 @@ def test_ctc_forced_align_handles_repeated_tokens():
     ]
 
 
+def test_ctc_forced_align_backtracks_past_byte_sized_state_indices():
+    # Distinct neighbors can skip a blank. Repeated tokens must visit it.
+    targets = [1, 2, 2] * 50
+    path = [1, 2, 0, 2] * 50
+    logits = _logits_for_path(path, vocab_size=3)
+
+    spans = ctc_forced_align(log_softmax(logits), targets)
+
+    assert [span.token_id for span in spans] == targets
+    assert [(span.start_frame, span.end_frame) for span in spans] == [
+        (frame, frame + 1) for frame, token in enumerate(path) if token
+    ]
+
+
 def test_omniasr_backend_is_pinned_to_requested_model():
     aligner = OmniASRCTCAligner()
 
