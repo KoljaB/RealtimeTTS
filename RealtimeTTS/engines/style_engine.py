@@ -11,7 +11,8 @@ class StyleTTSVoice:
     def __init__(self,
                  model_config_path: str,
                  model_checkpoint_path: str,
-                 ref_audio_path: str):
+                 ref_audio_path: str,
+                 language: str = "en-us"):
         """
         Represents a StyleTTS voice configuration.
 
@@ -19,10 +20,13 @@ class StyleTTSVoice:
             model_config_path (str): Path to the StyleTTS model configuration file.
             model_checkpoint_path (str): Path to the StyleTTS model checkpoint file.
             ref_audio_path (str): Path to the reference audio file for extracting style.
+            language (str): espeak language the model was trained on, used to phonemize
+                the input text (for example "en-us", "es", "de" or "hi"). Defaults to "en-us".
         """
         self.model_config_path = model_config_path
         self.model_checkpoint_path = model_checkpoint_path
         self.ref_audio_path = ref_audio_path
+        self.language = language
 
     def __str__(self):
         """
@@ -32,7 +36,8 @@ class StyleTTSVoice:
             f"StyleTTSVoice("
             f"Config: {self.model_config_path}, "
             f"Checkpoint: {self.model_checkpoint_path}, "
-            f"Reference Audio: {self.ref_audio_path})"
+            f"Reference Audio: {self.ref_audio_path}, "
+            f"Language: {self.language})"
         )
 
     def __repr__(self):
@@ -43,7 +48,8 @@ class StyleTTSVoice:
             f"StyleTTSVoice:\n"
             f"  Model Config Path:    {self.model_config_path}\n"
             f"  Model Checkpoint Path: {self.model_checkpoint_path}\n"
-            f"  Reference Audio Path: {self.ref_audio_path}"
+            f"  Reference Audio Path: {self.ref_audio_path}\n"
+            f"  Language:             {self.language}"
         )
 
 class StyleTTSEngine(BaseEngine):
@@ -153,6 +159,7 @@ class StyleTTSEngine(BaseEngine):
         self.model_config_path = self.voice.model_config_path.replace("\\", "/")
         self.model_checkpoint_path = self.voice.model_checkpoint_path.replace("\\", "/")
         self.ref_audio_path = self.voice.ref_audio_path
+        self.language = getattr(self.voice, "language", "en-us")
         self.trim_silence = trim_silence
         self.silence_threshold = silence_threshold
         self.extra_start_ms = extra_start_ms
@@ -399,9 +406,7 @@ class StyleTTSEngine(BaseEngine):
         self.mean, self.std = -4, 4
 
         # Initialize phonemizer
-        self.global_phonemizer = phonemizer.backend.EspeakBackend(language='en-us', 
-                                                                  preserve_punctuation=True,
-                                                                  with_stress=True)
+        self.global_phonemizer = self._create_phonemizer(self.language)
 
         # Initialize diffusion sampler
         self.sampler = DiffusionSampler(
@@ -412,6 +417,27 @@ class StyleTTSEngine(BaseEngine):
         )
 
         self.sample_rate = 24000
+
+    @staticmethod
+    def _create_phonemizer(language: str):
+        """
+        Creates the espeak phonemizer for the given language.
+        """
+        import phonemizer
+        return phonemizer.backend.EspeakBackend(language=language,
+                                                preserve_punctuation=True,
+                                                with_stress=True)
+
+    def set_language(self, language: str):
+        """
+        Sets the espeak language used to phonemize the input text, without reloading the model.
+
+        Args:
+            language (str): espeak language code, for example "en-us", "es", "de" or "hi".
+        """
+        self.global_phonemizer = self._create_phonemizer(language)
+        self.language = language
+        print(f"Phonemizer language updated to: {language}")
 
     def compute_reference_style(self, path):
         """
@@ -544,6 +570,7 @@ class StyleTTSEngine(BaseEngine):
         """
         if isinstance(voice, StyleTTSVoice):
             self.voice = voice
+            self.language = voice.language
             self.set_all_parameters(
                 model_config_path=voice.model_config_path,
                 model_checkpoint_path=voice.model_checkpoint_path,
