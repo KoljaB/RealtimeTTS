@@ -115,3 +115,28 @@ def test_zero_duration_fades_are_noops():
 
     assert np.array_equal(engine.apply_fade_in(audio, 24000, 0), audio)
     assert np.array_equal(engine.apply_fade_out(audio, 24000, 0), audio)
+
+
+def test_trim_silence_end_finds_last_active_sample_before_long_quiet_tail():
+    engine = BaseEngine()
+    audio = np.zeros(24000, dtype=np.float32)
+    audio[37] = 0.5
+    audio[12000] = -0.75
+    audio[12001:] = 0.125
+
+    trimmed = engine.trim_silence_end(
+        audio, sample_rate=24000, silence_threshold=0.125, extra_ms=0, fade_out_ms=0
+    )
+
+    np.testing.assert_array_equal(trimmed, audio[:12001])
+    assert not np.shares_memory(trimmed, audio)
+
+
+def test_trim_silence_end_preserves_silent_or_untrimmed_input_as_a_copy():
+    engine = BaseEngine()
+    for value in (0.0, 0.5):
+        audio = np.full(24000, value, dtype=np.float32)
+        trimmed = engine.trim_silence_end(audio, sample_rate=24000, extra_ms=0)
+
+        np.testing.assert_array_equal(trimmed, audio)
+        assert not np.shares_memory(trimmed, audio)

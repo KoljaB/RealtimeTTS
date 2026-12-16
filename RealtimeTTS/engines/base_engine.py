@@ -204,13 +204,17 @@ class BaseEngine(ABC, metaclass=BaseInitMeta):
         """
         sample_rate = self.verify_sample_rate(sample_rate)
         trimmed = False
-        audio_data = audio_data.copy()
-        non_silent = np.where(np.abs(audio_data) > silence_threshold)[0]
-        if len(non_silent) > 0:
-            end_index = non_silent[-1] + 1
-            if end_index < len(audio_data):
-                trimmed = True
-            audio_data = audio_data[:end_index]
+        # Only the last active frame matters. Bound the temporary indices
+        # instead of allocating one for every audible sample in the utterance.
+        block_size = 8192
+        for end in range(len(audio_data), 0, -block_size):
+            start = max(0, end - block_size)
+            non_silent = np.where(np.abs(audio_data[start:end]) > silence_threshold)[0]
+            if len(non_silent):
+                end_index = start + non_silent[-1] + 1
+                trimmed = end_index < len(audio_data)
+                audio_data = audio_data[:end_index]
+                break
 
         extra_samples = int(extra_ms * sample_rate / 1000)
         if extra_samples > 0 and len(audio_data) > extra_samples:
@@ -218,8 +222,8 @@ class BaseEngine(ABC, metaclass=BaseInitMeta):
             trimmed = True
 
         if trimmed:
-            audio_data = self.apply_fade_out(audio_data, sample_rate, fade_out_ms)
-        return audio_data
+            return self.apply_fade_out(audio_data, sample_rate, fade_out_ms)
+        return audio_data.copy()
 
     def verify_sample_rate(self, sample_rate: int) -> int:
         """
