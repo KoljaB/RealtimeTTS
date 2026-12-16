@@ -41,6 +41,11 @@ if __name__ == "__main__":
   checkout.
 - `StyleTTSVoice` requires a model config path, checkpoint path, and reference
   audio path.
+- `StyleTTSVoice` also takes `language`, the espeak language used to phonemize
+  the text (default `"en-us"`). Set it to the language the model was trained
+  on, for example `language="es"` for a Spanish fine-tune. Switching voices with
+  `set_voice()` switches the language too, and `engine.set_language("de")`
+  changes it without reloading the model.
 - Key synthesis controls are `alpha`, `beta`, `diffusion_steps`,
   `embedding_scale`, `seed`, and silence duration controls.
 - Source imports include `yaml`, `torch`, `torchaudio`, `librosa`, `nltk`,
