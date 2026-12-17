@@ -19,6 +19,13 @@ _PCM_FORMATS = {
 }
 _CUSTOM_FORMAT = pyaudio.paCustomFormat
 
+_WAV_SAMPLE_TYPES = {
+    1: np.uint8,
+    2: "<i2",
+    3: np.dtype((np.uint8, (3,))),
+    4: "<i4",
+}
+
 
 def is_alignable_stream_format(
     stream_format: int,
@@ -93,20 +100,20 @@ def wav_file_to_mono_float32(
     if not audio_bytes:
         return np.array([], dtype=np.float32), sample_rate
 
-    audio = _pcm_wav_bytes_to_float32(audio_bytes, sample_width)
-    if channels > 1:
-        usable_samples = (len(audio) // channels) * channels
-        audio = audio[:usable_samples].reshape((-1, channels))
-        if channel is None:
-            audio = audio.mean(axis=1)
-        elif 0 <= channel < channels:
-            audio = audio[:, channel]
-        else:
+    if channel is not None:
+        if channels == 1 and channel != 0:
+            raise ValueError("Mono WAV files only support channel 0")
+        if not 0 <= channel < channels:
             raise ValueError(
                 f"WAV channel index {channel} is outside available channels 0-{channels - 1}"
             )
-    elif channel not in (None, 0):
-        raise ValueError("Mono WAV files only support channel 0")
+
+    audio = _pcm_wav_bytes_to_float32(
+        audio_bytes, sample_width, channels=channels, channel=channel
+    )
+    if channels > 1 and channel is None:
+        usable_samples = (len(audio) // channels) * channels
+        audio = audio[:usable_samples].reshape((-1, channels)).mean(axis=1)
 
     return np.clip(audio.astype(np.float32, copy=False), -1.0, 1.0), sample_rate
 
@@ -118,27 +125,35 @@ def compressed_audio_duration_seconds(audio_bytes: bytes) -> float:
     return len(audio) / float(sample_rate)
 
 
-def _pcm_wav_bytes_to_float32(audio_bytes: bytes, sample_width: int) -> np.ndarray:
+def _pcm_wav_bytes_to_float32(
+    audio_bytes: bytes,
+    sample_width: int,
+    *,
+    channels: int = 1,
+    channel: int | None = None,
+) -> np.ndarray:
+    dtype = _WAV_SAMPLE_TYPES.get(sample_width)
+    if dtype is None:
+        raise ValueError(f"Unsupported PCM WAV sample width: {sample_width}")
+
+    samples = np.frombuffer(audio_bytes, dtype=dtype)
+    if channels > 1 and channel is not None:
+        # Select a strided view before converting the chosen channel to float.
+        frame_end = (len(samples) // channels) * channels
+        samples = samples[channel:frame_end:channels]
+
     if sample_width == 1:
-        samples = np.frombuffer(audio_bytes, dtype=np.uint8).astype(np.float32)
-        return (samples - 128.0) / 128.0
-    if sample_width == 2:
-        return np.frombuffer(audio_bytes, dtype="<i2").astype(np.float32) / 32768.0
+        return (samples.astype(np.float32) - 128.0) / 128.0
     if sample_width == 3:
-        bytes_24 = np.frombuffer(audio_bytes, dtype=np.uint8).reshape((-1, 3))
+        # One row per sample; the dtype retains all three little-endian bytes.
         samples = (
-            bytes_24[:, 0].astype(np.int32)
-            | (bytes_24[:, 1].astype(np.int32) << 8)
-            | (bytes_24[:, 2].astype(np.int32) << 16)
+            samples[:, 0].astype(np.int32)
+            | (samples[:, 1].astype(np.int32) << 8)
+            | (samples[:, 2].astype(np.int32) << 16)
         )
         samples = np.where(samples & 0x800000, samples | ~0xFFFFFF, samples)
-        return samples.astype(np.float32) / 8388608.0
-    if sample_width == 4:
-        return (
-            np.frombuffer(audio_bytes, dtype="<i4").astype(np.float32)
-            / 2147483648.0
-        )
-    raise ValueError(f"Unsupported PCM WAV sample width: {sample_width}")
+
+    return samples.astype(np.float32) / float(1 << (8 * sample_width - 1))
 
 
 def _decode_mp3_to_mono_float32(audio_bytes: bytes) -> Tuple[np.ndarray, int]:
