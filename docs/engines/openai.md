@@ -28,6 +28,21 @@ if __name__ == "__main__":
     stream.play()
 ```
 
+## Model retirement on OpenAI's API
+
+OpenAI shuts down `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` (including its
+dated snapshots) on its own API on January 6, 2027; after that, requests that
+name them fail. See OpenAI's
+[deprecations page](https://developers.openai.com/api/docs/deprecations).
+OpenAI names `gpt-realtime-2.1-mini` as the replacement, which is served
+through the Realtime API rather than the `/audio/speech` endpoint this engine
+calls.
+
+`OpenAIEngine` raises a `FutureWarning` when one of these models is used
+against `api.openai.com`, which includes the default `model="tts-1"`.
+OpenAI-compatible servers selected with `api_url` or `OPENAI_BASE_URL` are not
+affected and do not warn.
+
 ## Compatible endpoints
 
 Pass `api_url` to select the endpoint for one engine. Include the API version
@@ -66,6 +81,8 @@ observed between received chunks; `timeout` limits blocked network reads.
 
 - Constructor defaults are `model="tts-1"`, `voice="nova"`,
   `response_format="mp3"`, and `api_key=os.getenv("OPENAI_API_KEY")`.
+  On OpenAI's own API the default model warns, since OpenAI shuts it down on
+  January 6, 2027 (see "Model retirement on OpenAI's API").
 - Source voice names are `alloy`, `ash`, `coral`, `echo`, `fable`, `onyx`,
   `nova`, `sage`, and `shimmer`.
 - `instructions`, `speed`, and `timeout` are forwarded when provided.

@@ -1,6 +1,7 @@
 """OpenAI SDK/HTTP contract tests; all requests and audio devices are local fakes."""
 
 import json
+import warnings
 import threading
 import wave
 
