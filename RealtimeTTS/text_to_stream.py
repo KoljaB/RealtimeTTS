@@ -764,7 +764,8 @@ class TextToAudioStream:
                         if log_synthesized_text:
                             print(f"\033[96m\033[1m⚡ synthesizing\033[0m \033[37m→ \033[2m'\033[22m{sentence}\033[2m'\033[0m")
 
-                        while not synthesis_successful:
+                        engine_count = len(self.engines)
+                        for attempt in range(engine_count):
                             try:
                                 if abort_event.is_set():
                                     break
@@ -816,28 +817,31 @@ class TextToAudioStream:
                                 print(f"Error: {e}")
 
                             if log_synthesized_text:
-                                print(f"\033[92m\033[1m✔ SYNTHESIS FINISHED\033[0m")
-                            
-                            if not synthesis_successful:
-                                if len(self.engines) == 1:
-                                    time.sleep(0.2)
-                                    logging.warning(
-                                        f"engine {self.engine.engine_name} is the only engine available, can't switch to another engine"
-                                    )
-                                    break
-                                else:
-                                    logging.warning(
-                                        "fallback engine(s) available, switching to next engine"
-                                    )
-                                    self.engine_index = (self.engine_index + 1) % len(
-                                        self.engines
-                                    )
+                                print("\033[92m\033[1m✔ SYNTHESIS FINISHED\033[0m")
 
-                                    self.player.stop()
-                                    self.load_engine(self.engines[self.engine_index])
-                                    self._reapply_active_voice()
-                                    self.player.start()
-                                    self.player.on_audio_chunk = self._on_audio_chunk
+                            if synthesis_successful or abort_event.is_set():
+                                break
+
+                            if engine_count == 1:
+                                time.sleep(0.2)
+                                logging.warning(
+                                    f"engine {self.engine.engine_name} is the only engine available, can't switch to another engine"
+                                )
+                                break
+
+                            if attempt + 1 == engine_count:
+                                logging.warning("all synthesis engines failed, skipping sentence")
+                                break
+
+                            logging.warning(
+                                "fallback engine(s) available, switching to next engine"
+                            )
+                            self.engine_index = (self.engine_index + 1) % engine_count
+                            self.player.stop()
+                            self.load_engine(self.engines[self.engine_index])
+                            self._reapply_active_voice()
+                            self.player.start()
+                            self.player.on_audio_chunk = self._on_audio_chunk
 
                         sentence_queue.task_done()
 
