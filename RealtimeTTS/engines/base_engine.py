@@ -250,7 +250,25 @@ class BaseEngine(ABC, metaclass=BaseInitMeta):
         Removes silence from both the start and end of audio_data.
         If trimming occurs on either end, the corresponding fade is applied.
         """
+        trimmed, _ = self._trim_silence_with_offset(
+            audio_data, sample_rate, silence_threshold, extra_start_ms,
+            extra_end_ms, fade_in_ms, fade_out_ms,
+        )
+        return trimmed
+
+    def _trim_silence_with_offset(
+        self,
+        audio_data: np.ndarray,
+        sample_rate: int,
+        silence_threshold: float,
+        extra_start_ms: int,
+        extra_end_ms: int,
+        fade_in_ms: int,
+        fade_out_ms: int,
+    ) -> tuple[np.ndarray, float]:
+        """Return the trimmed audio and the duration removed from its start in seconds."""
         sample_rate = self.verify_sample_rate(sample_rate)
+        original_length = len(audio_data)
 
         start_pending = getattr(self, "_trim_silence_start_pending", None)
         if start_pending is not False:
@@ -259,11 +277,12 @@ class BaseEngine(ABC, metaclass=BaseInitMeta):
             )
             if start_pending is not None and len(audio_data) > 0:
                 self._trim_silence_start_pending = False
+        start_offset = (original_length - len(audio_data)) / sample_rate
         if extra_end_ms > 0 or fade_out_ms > 0:
             audio_data = self.trim_silence_end(
                 audio_data, sample_rate, silence_threshold, extra_end_ms, fade_out_ms
             )
-        return audio_data
+        return audio_data, start_offset
 
 
     def get_stream_info(self):

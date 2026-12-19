@@ -90,6 +90,53 @@ def test_kokoro_honors_explicit_language_and_fails_on_empty_output(monkeypatch):
     assert engine.queue.empty()
 
 
+def _timed_chunk(audio, word, start, end):
+    token = types.SimpleNamespace(text=word, start_ts=start, end_ts=end)
+    tensor = types.SimpleNamespace(
+        cpu=lambda: types.SimpleNamespace(numpy=lambda: audio)
+    )
+    return types.SimpleNamespace(
+        graphemes=word, phonemes=None, audio=tensor, tokens=[token]
+    )
+
+
+def test_kokoro_word_times_follow_emitted_audio(monkeypatch):
+    module = _load_kokoro_module(monkeypatch)
+    engine = module.KokoroEngine(extra_start_ms=5, extra_end_ms=5)
+    silence = np.zeros(480, dtype=np.float32)
+    speech = np.full(2400, 0.5, dtype=np.float32)
+    audio = np.concatenate([silence, speech, silence])
+    chunks = [
+        _timed_chunk(silence, "discarded", 0, 0.01),
+        _timed_chunk(audio, "first", 0.035, 0.12),
+        _timed_chunk(audio, "second", 0.035, 0.08),
+    ]
+    monkeypatch.setattr(_FakePipeline, "__call__", lambda *args, **kwargs: iter(chunks))
+
+    assert engine.synthesize("first second") is True
+    assert engine.queue.qsize() == 2
+    assert engine.audio_duration == pytest.approx(0.090 + 0.115)
+    first = engine.timings.get_nowait()
+    second = engine.timings.get_nowait()
+    assert engine.timings.empty()
+    assert (first.word, second.word) == ("first", "second")
+    assert (first.start_time, first.end_time) == pytest.approx((0.010, 0.090))
+    assert (second.start_time, second.end_time) == pytest.approx((0.125, 0.170))
+
+
+def test_kokoro_word_times_without_trimming(monkeypatch):
+    module = _load_kokoro_module(monkeypatch)
+    engine = module.KokoroEngine(trim_silence=False)
+    chunk = _timed_chunk(np.zeros(2400, dtype=np.float32), "word", 0.02, 0.08)
+    monkeypatch.setattr(
+        _FakePipeline, "__call__", lambda *args, **kwargs: iter([chunk])
+    )
+
+    assert engine.synthesize("word") is True
+    timing = engine.timings.get_nowait()
+    assert (timing.start_time, timing.end_time) == pytest.approx((0.02, 0.08))
+
+
 @pytest.mark.parametrize(
     ("formula", "language"),
     [
