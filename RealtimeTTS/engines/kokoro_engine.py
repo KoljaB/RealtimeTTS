@@ -351,6 +351,7 @@ class KokoroEngine(BaseEngine):
         try:
             if generator and generator is not None:
                 emitted_audio = False
+                sample_rate = self.get_stream_info()[2]
                 for index, result in enumerate(generator):
                     graphemes = result.graphemes  # str
                     phonemes = result.phonemes  # str
@@ -367,14 +368,35 @@ class KokoroEngine(BaseEngine):
                         else:
                             print(f"No phonemes available for chunk {index}")
 
+                    if self.trim_silence:
+                        audio_float32, start_offset = self._trim_silence_with_offset(
+                            audio_float32,
+                            sample_rate=sample_rate,
+                            silence_threshold=self.silence_threshold,
+                            extra_start_ms=self.extra_start_ms,
+                            extra_end_ms=self.extra_end_ms,
+                            fade_in_ms=self.fade_in_ms,
+                            fade_out_ms=self.fade_out_ms,
+                        )
+                    audio_int16 = (audio_float32 * 32767).astype(np.int16).tobytes()
+                    if not audio_int16:
+                        continue
+                    audio_length_in_seconds = len(audio_float32) / sample_rate
+
                     if tokens:
                         if self.debug:
                             print(f"Timing tokens available for chunk {index}:")
                         for t in tokens:
                             if t and t.start_ts is not None and t.end_ts is not None and t.text is not None:
+                                word_start, word_end = t.start_ts, t.end_ts
+                                if self.trim_silence:
+                                    word_start = max(0.0, word_start - start_offset)
+                                    word_end = min(audio_length_in_seconds, word_end - start_offset)
+                                    if word_end < word_start:
+                                        continue
                                 timingInfo = TimingInfo(
-                                    t.start_ts + self.audio_duration,
-                                    t.end_ts + self.audio_duration,
+                                    word_start + self.audio_duration,
+                                    word_end + self.audio_duration,
                                     t.text
                                 )
                                 self.timings.put(timingInfo)
@@ -399,19 +421,6 @@ class KokoroEngine(BaseEngine):
                         if self.debug:
                             print(f"No timing tokens available for chunk {index}")
 
-                    if self.trim_silence:
-                        audio_float32 = self._trim_silence(
-                            audio_float32,
-                            silence_threshold=self.silence_threshold,
-                            extra_start_ms=self.extra_start_ms,
-                            extra_end_ms=self.extra_end_ms,
-                            fade_in_ms=self.fade_in_ms,
-                            fade_out_ms=self.fade_out_ms,
-                        )
-                    audio_int16 = (audio_float32 * 32767).astype(np.int16).tobytes()
-                    audio_length_in_seconds = len(audio_float32) / 24000
-                    if not audio_int16:
-                        continue
                     self.audio_duration += audio_length_in_seconds
                     self.queue.put(audio_int16)
                     emitted_audio = True
