@@ -404,8 +404,22 @@ class OmniASRCTCAligner:
         return ids
 
 
+def _is_combining_mark(character: str) -> bool:
+    # Variation selectors are marks too, but only change how a symbol is drawn.
+    return (
+        unicodedata.category(character) in ("Mn", "Mc")
+        and not "\ufe00" <= character <= "\ufe0f"
+    )
+
+
 def normalize_omniasr_text(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
     text = text.lower()
-    text = re.sub(r"[^\w\s']", " ", text, flags=re.UNICODE)
+    # Combining marks aren't \w, but they write the vowels of scripts such as
+    # Devanagari and Tamil.
+    text = re.sub(
+        r"[^\w\s']",
+        lambda match: match[0] if _is_combining_mark(match[0]) else " ",
+        text,
+    )
     return re.sub(r"\s+", " ", text).strip()
