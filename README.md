@@ -338,8 +338,7 @@ Apache-2.0. Model weights, voice latents, and reference audio are not bundled,
 and users are responsible for the rights to every voice or recording they
 provide.
 
-Audio samples derived from the EARS dataset by Meta are licensed under CC BY-NC
-4.0. See the original dataset terms for details.
+The recordings in [`tests/ears_emotional_speaker11`](tests/ears_emotional_speaker11/README.md) come from Meta's EARS dataset and are licensed under CC BY-NC 4.0, not under the license of this repository.
 
 ## Author
 
