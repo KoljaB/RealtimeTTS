@@ -46,8 +46,7 @@ if __name__ == "__main__":
 
 ## Zaphod Dev-Log Notes
 
-- Isolated venv smoke tests found OmniVoice needed the `emotional_wavs`
-  reference assets.
+- The inline emotion demo, `tests/omnivoice_emotions.py`, uses the EARS recordings in `tests/ears_emotional_speaker11` (CC BY-NC 4.0, non-commercial use only).
 - Later speed tuning did not promote OmniVoice above the faster local paths in
   that environment.
 
