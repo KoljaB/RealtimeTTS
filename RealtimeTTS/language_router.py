@@ -307,10 +307,11 @@ class FastTextLanguageDetector:
 
         if not isinstance(text, str) or not text.strip():
             raise ValueError("text must be a non-empty string")
+        prediction_text = " ".join(text.strip().splitlines())
         model = self._load_model()
         with self._predict_lock:
             started_ns = self._clock()
-            labels, probabilities = model.predict(text.strip(), k=2)
+            labels, probabilities = model.predict(prediction_text, k=2)
             elapsed_ns = self._clock() - started_ns
 
         label_values = list(labels) if not isinstance(labels, (str, bytes)) else [labels]
