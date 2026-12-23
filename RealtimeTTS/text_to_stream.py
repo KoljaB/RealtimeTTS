@@ -601,6 +601,9 @@ class TextToAudioStream:
                 return
             self._alignment_generation += 1
             self.engine.reset_audio_duration()
+            if self.player:
+                # Timings restart at zero with the engine's audio duration.
+                self.player.reset_word_timing()
             if self._alignment_capture_queue:
                 self._alignment_capture_queue.reset_tracking()
 

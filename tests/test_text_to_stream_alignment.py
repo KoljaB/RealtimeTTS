@@ -222,3 +222,28 @@ def test_late_nonblocking_alignment_is_not_reused_by_a_later_playback(monkeypatc
         worker.join(timeout=1.0)
 
     assert engine.timings.empty()
+
+
+def test_word_timing_restarts_on_each_play(monkeypatch):
+    monkeypatch.setattr(stream_player.pyaudio, "PyAudio", _FakePyAudio)
+
+    played_at = []
+    aligner = FakeWordAligner([WordAlignment("late", 0.5, 0.6)])
+
+    stream = TextToAudioStream(
+        _PCMEngine(),
+        on_word=lambda timing: played_at.append(stream.player.seconds_played),
+        align_words=True,
+        word_aligner=aligner,
+        alignment_blocking=True,
+        playout_chunk_size=3200,
+        tokenizer="rule-based",
+    )
+
+    for _ in range(2):
+        stream.feed("late.").play(tokenize_sentences=_single_sentence)
+
+    # Each play is 1 s of audio in 0.1 s writes, so "late" is due after 0.5 s
+    # of that play, not as soon as the second play starts.
+    assert len(played_at) == 2
+    assert all(0.5 <= seconds < 0.7 for seconds in played_at), played_at
