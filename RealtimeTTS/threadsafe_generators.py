@@ -106,10 +106,11 @@ class CharIterator:
                     try:
                         self._current_str = next(self._current_iterator)
                         if hasattr(self._current_str, "choices"):
-                            # OpenAI chunks: content is None on the finish
-                            # chunk, and the usage chunk has no choices.
+                            # Finish chunks may have no delta or content.
+                            # Usage chunks have no choices.
                             choices = self._current_str.choices
-                            self._current_str = (choices[0].delta.content if choices else None) or ""
+                            delta = choices[0].delta if choices else None
+                            self._current_str = getattr(delta, "content", None) or ""
                     except StopIteration:
                         self._char_index = None
                         self._current_iterator = None
