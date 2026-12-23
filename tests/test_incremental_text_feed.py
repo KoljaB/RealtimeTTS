@@ -126,6 +126,7 @@ def test_char_iterator_skips_openai_chunks_without_text():
     iterator = CharIterator()
     # A role-only first chunk, a finish chunk with content None, and the usage
     # chunk that stream_options={"include_usage": True} adds with no choices.
-    iterator.add(iter([chunk(""), chunk("Hello"), chunk(" world."), chunk(None), chunk()]))
+    finish = SimpleNamespace(choices=[SimpleNamespace(delta=None, finish_reason="stop")])
+    iterator.add(iter([chunk(""), chunk("Hello"), chunk(" world."), chunk(None), finish, chunk()]))
 
     assert "".join(iterator) == "Hello world."
