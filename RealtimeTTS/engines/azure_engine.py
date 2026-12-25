@@ -2,6 +2,7 @@ import azure.cognitiveservices.speech as tts
 from azure.cognitiveservices.speech import SpeechSynthesisOutputFormat
 from .base_engine import BaseEngine, TimingInfo
 from typing import Union
+from xml.sax.saxutils import escape
 import traceback 
 import requests
 import pyaudio
@@ -242,7 +243,7 @@ class AzureEngine(BaseEngine):
             <voice name="{self.voice_name}">
                 {emotion_start_tag}
                     <prosody rate="{self.rate}%" pitch="{self.pitch}%">
-                        {text}
+                        {escape(text)}
                     </prosody>
                 {emotion_end_tag}
             </voice>
