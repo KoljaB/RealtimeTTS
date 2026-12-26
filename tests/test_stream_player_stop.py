@@ -7,7 +7,9 @@ import numpy as np
 import pyaudio
 import pytest
 
+from RealtimeTTS import TextToAudioStream
 from RealtimeTTS.stream_player import AudioConfiguration, StreamPlayer
+from tests.test_text_to_stream_alignment import _PCMEngine
 
 
 class _EmptyBuffer:
@@ -37,6 +39,64 @@ class _FakeAudioStream:
         self.closed = True
 
 
+@pytest.mark.parametrize("mpeg", [False, True], ids=["pcm", "mpeg"])
+@pytest.mark.parametrize("action", ["resume", "stop"])
+def test_pause_before_first_audio(monkeypatch, mpeg, action):
+    engine = _PCMEngine()
+    if mpeg:
+        engine.get_stream_info = lambda: (pyaudio.paCustomFormat, -1, -1)
+
+    started = threading.Event()
+    chunks = []
+    with patch("RealtimeTTS.stream_player.AudioStream") as audio_stream:
+        output = audio_stream.return_value
+        output.config = AudioConfiguration(*engine.get_stream_info())
+        output.actual_sample_rate = output.config.rate
+        output.pyaudio_instance.get_sample_size.return_value = 2
+        write = output.mpv_process.stdin.write if mpeg else output.stream.write
+        stream = TextToAudioStream(
+            engine, tokenizer="rule-based", on_audio_stream_start=started.set
+        )
+
+    # Synchronize with the playback thread without sleeping or opening a device.
+    paused = threading.Event()
+    is_paused = stream.player.pause_event.is_set
+
+    def observe_pause():
+        if is_paused():
+            paused.set()
+            return True
+        return False
+
+    monkeypatch.setattr(stream.player.pause_event, "is_set", observe_pause)
+    stream.feed("First sentence.").play_async(
+        before_sentence_synthesized=lambda _: stream.pause(),
+        on_audio_chunk=chunks.append,
+    )
+    try:
+        assert paused.wait(timeout=2)
+        assert not started.is_set()
+        write.assert_not_called()
+        assert chunks == []
+        if action == "resume":
+            stream.resume()
+            stream.play_thread.join(timeout=2)
+            assert not stream.is_playing()
+    finally:
+        stream.stop()
+
+    if action == "resume":
+        assert started.is_set()
+        assert b"".join(chunks) == bytes(engine.sample_rate * 2)
+        assert [call.args[0] for call in write.call_args_list] == chunks
+    else:
+        assert not started.is_set()
+        write.assert_not_called()
+        assert chunks == []
+    assert not stream.is_playing()
+    assert not is_paused()
+
+
 def test_process_buffer_marks_playback_inactive_on_exit():
     player = object.__new__(StreamPlayer)
     player.playback_active = True
@@ -53,6 +113,8 @@ def test_immediate_stop_joins_and_cleans_up_playback_thread():
     player = object.__new__(StreamPlayer)
     player.playback_active = True
     player.immediate_stop = threading.Event()
+    player.pause_event = threading.Event()
+    player.pause()
     player.audio_stream = _FakeAudioStream()
     player.buffer_manager = _StoppingBufferManager(player)
 
@@ -70,6 +132,7 @@ def test_immediate_stop_joins_and_cleans_up_playback_thread():
     assert player.buffer_manager.cleared is True
     assert player.playback_thread is None
     assert player.immediate_stop.is_set() is False
+    assert player.pause_event.is_set() is False
 
 
 @pytest.mark.parametrize("chunk_size", [1, 6, 9])
