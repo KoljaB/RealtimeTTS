@@ -495,7 +495,9 @@ class StreamPlayer:
             chunk: Chunk of audio data to be played.
         """
         try:
-            # Pause playback if the event is set
+            if not self._wait_for_playback():
+                return
+
             if not self.first_chunk_played and self.on_playback_start:
                 self.on_playback_start()
                 self.first_chunk_played = True
@@ -511,13 +513,15 @@ class StreamPlayer:
             if self.on_audio_chunk:
                 self.on_audio_chunk(chunk)
 
-            import time
-
-            while self.pause_event.is_set():
-                time.sleep(0.01)
-
         except Exception as e:
             print(f"Error sending audio data to mpv: {e}")
+
+    def _wait_for_playback(self) -> bool:
+        """Wait for resume before output, or discard the chunk on immediate stop."""
+        while self.pause_event.is_set():
+            if self.immediate_stop.wait(timeout=0.01):
+                return False
+        return not self.immediate_stop.is_set()
 
     def _play_wav_chunk(self, chunk):
         if self.audio_stream.config.format == pyaudio.paCustomFormat:
@@ -573,6 +577,9 @@ class StreamPlayer:
         sub_chunk_size = max(frame_size, sub_chunk_size - sub_chunk_size % frame_size)
 
         for i in range(0, len(chunk), sub_chunk_size):
+            if not self._wait_for_playback():
+                return
+
             sub_chunk = chunk[i: i + sub_chunk_size]
 
             # Apply volume scaling if volume is not 1.0
@@ -624,15 +631,6 @@ class StreamPlayer:
 
             if self.on_audio_chunk:
                 self.on_audio_chunk(sub_chunk)
-
-            # Pause playback if the event is set
-            while self.pause_event.is_set():
-                import time
-
-                time.sleep(0.01)
-
-            if self.immediate_stop.is_set():
-                break
 
     def _play_chunk(self, chunk):
         """
@@ -710,6 +708,7 @@ class StreamPlayer:
               without waiting for buffer to empty.
         """
         if not self.playback_thread:
+            self.resume()
             logging.warn("No playback thread found, cannot stop playback")
             return
 
@@ -743,6 +742,7 @@ class StreamPlayer:
         time.sleep(0.001)
 
         self.audio_stream.close_stream()
+        self.resume()
         self.immediate_stop.clear()
         self.buffer_manager.clear_buffer()
         self.playback_thread = None
