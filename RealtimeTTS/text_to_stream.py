@@ -627,12 +627,13 @@ class TextToAudioStream:
         self.output_wavfile = output_wavfile
         self.chunk_callback = on_audio_chunk
 
-        if output_wavfile:
+        wavfile_format = self._output_stream_info() if output_wavfile else None
+        if output_wavfile and (is_external_call or self.wf is None):
             if self._is_engine_mpeg():
                 self.wf = open(output_wavfile, "wb")
             else:
                 self.wf = wave.open(output_wavfile, "wb")
-                _, channels, rate = self._output_stream_info()
+                _, channels, rate = wavfile_format
                 self.wf.setnchannels(channels)
                 self.wf.setsampwidth(2)
                 self.wf.setframerate(rate)
@@ -689,6 +690,7 @@ class TextToAudioStream:
                     self.is_playing_flag = False
                     self.play_lock.release()
         else:
+            completed = False
             try:
                 # Start the audio player to handle playback
                 if self.player:
@@ -868,6 +870,7 @@ class TextToAudioStream:
                 # Signal to the worker to stop
                 sentence_queue.put(None)
                 worker_thread.join()
+                completed = True
 
             except Exception as e:
                 self.error_flag = True
@@ -879,6 +882,7 @@ class TextToAudioStream:
                 print(f"Error: {e}")
 
             finally:
+                play_fed_text = False
                 try:
                     if self.player:
                         self.player.stop()
@@ -890,18 +894,26 @@ class TextToAudioStream:
                     self.output_wavfile = None
                     self.chunk_callback = None
 
+                    play_fed_text = (
+                        completed
+                        and len(self.char_iter.items) > 1
+                        and self.char_iter.iterated_text == ""
+                        and not self.char_iter.immediate_stop.is_set()
+                        and not abort_event.is_set()
+                        and not (sentence_count == 0 and not is_external_call)
+                    )
+
                 finally:
-                    if output_wavfile and self.wf:
+                    # Keep the file open for the fed text, unless a fallback
+                    # engine changed the audio format
+                    if output_wavfile and self.wf and not (
+                        play_fed_text
+                        and self._output_stream_info() == wavfile_format
+                    ):
                         self.wf.close()
                         self.wf = None
 
-            if (not self.error_flag
-                and len(self.char_iter.items) > 1
-                and self.char_iter.iterated_text == ""
-                and not self.char_iter.immediate_stop.is_set()
-                and not abort_event.is_set()
-                and not (sentence_count == 0 and not is_external_call)
-            ):
+            if play_fed_text:
 
                 logging.info(f"{len(self.char_iter.items)} unprocessed characters left, recursively calling play()")
 
