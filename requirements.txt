@@ -19,7 +19,7 @@ gtts>=2.5.4
 # openai is for OpenAIEngine
 openai>=2.38.0
 
-# requests is for MiniMaxEngine, ModelsLabEngine and SpeechifyEngine
+# requests is for MiniMaxEngine, ModelsLabEngine, SpeechifyEngine and TelnyxEngine
 requests>=2.34.2
 
 # pyttsx3 is for SystemEngine
@@ -52,6 +52,9 @@ omnivoice>=0.1.5
 
 # typecast-python is for TypecastEngine
 typecast-python>=0.3.0
+
+# websockets is for TelnyxEngine
+websockets>=13
 
 # chatterbox-tts is for ChatterboxEngine
 chatterbox-tts

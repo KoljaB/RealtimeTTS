@@ -26,6 +26,7 @@ __all__ = [
     "OmniVoiceEngine", "OmniVoiceVoice",
     "TypecastEngine", "TypecastVoice",
     "SpeechifyEngine", "SpeechifyVoice",
+    "TelnyxEngine", "TelnyxVoice",
     "LuxTTSEngine", "LuxTTSVoice",
     "ChatterboxEngine", "ChatterboxVoice",
     "InflectEngine", "InflectVoice",
@@ -222,6 +223,13 @@ def _load_speechify_engine():
     return SpeechifyEngine
 
 
+def _load_telnyx_engine():
+    from .telnyx_engine import TelnyxEngine, TelnyxVoice
+    globals()["TelnyxEngine"] = TelnyxEngine
+    globals()["TelnyxVoice"] = TelnyxVoice
+    return TelnyxEngine
+
+
 def _load_luxtts_engine():
     from .luxtts_engine import LuxTTSEngine, LuxTTSVoice
     globals()["LuxTTSEngine"] = LuxTTSEngine
@@ -323,6 +331,8 @@ _lazy_imports = {
     "TypecastVoice": _load_typecast_engine,
     "SpeechifyEngine": _load_speechify_engine,
     "SpeechifyVoice": _load_speechify_engine,
+    "TelnyxEngine": _load_telnyx_engine,
+    "TelnyxVoice": _load_telnyx_engine,
     "LuxTTSEngine": _load_luxtts_engine,
     "LuxTTSVoice": _load_luxtts_engine,
     "ChatterboxEngine": _load_chatterbox_engine,
