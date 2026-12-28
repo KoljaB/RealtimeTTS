@@ -81,6 +81,7 @@ Available engine options include:
 - **piper**: Piper executable engine support
 - **typecast**: Typecast API integration
 - **speechify**: Speechify API integration
+- **telnyx**: Telnyx API integration
 - **nltk**: Default NLTK plus rule-based sentence tokenizer (included by default)
 - **stanza**: Add the optional Stanza sentence tokenizer
 - **minimal**: Core package only (for custom engine development)
@@ -136,6 +137,7 @@ camb_requirements = [requirements.get("camb-sdk", "camb-sdk")]
 requests_requirements = [requirements.get("requests", "requests")]
 cartesia_requirements = [requirements.get("cartesia", "cartesia")]
 typecast_requirements = [requirements.get("typecast-python", "typecast-python")]
+telnyx_requirements = requests_requirements + [requirements.get("websockets", "websockets")]
 # Do not look up realtimetts-qwen-native through the name-keyed requirements mapping:
 # the platform pins intentionally share one package name, so parse_requirements
 # would otherwise keep only the last variant.
@@ -269,6 +271,7 @@ all_engine_requirements = (
     + requests_requirements
     + cartesia_requirements
     + typecast_requirements
+    + telnyx_requirements
     + qwen_requirements
     + qwen_server_requirements
     + orpheus_requirements
@@ -309,6 +312,7 @@ extras_require = {
     "cartesia": standard_requirements + cartesia_requirements,
     "typecast": standard_requirements + typecast_requirements,
     "speechify": standard_requirements + requests_requirements,
+    "telnyx": standard_requirements + telnyx_requirements,
     "orpheus": standard_requirements + orpheus_requirements,
     "omnivoice": standard_requirements + omnivoice_requirements,
     "luxtts": standard_requirements + luxtts_requirements,

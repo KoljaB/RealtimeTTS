@@ -65,6 +65,7 @@ nav:
       - Typecast: engines/typecast.md
       - ModelsLab: engines/modelslab.md
       - Speechify: engines/speechify.md
+      - Telnyx: engines/telnyx.md
       - Coqui: engines/coqui.md
       - Piper: engines/piper.md
       - StyleTTS: engines/styletts.md
