@@ -27,6 +27,22 @@ def edge_module(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "metadata",
+    [{}, {"gender": "Female"}, {"voice_tag": {"ContentCategories": ["General"]}}],
+    ids=["name-only", "no-tags", "no-gender"],
+)
+def test_voice_display_with_optional_metadata(edge_module, metadata):
+    voice = edge_module.EdgeVoice("en-US-JennyNeural", **metadata)
+
+    short, details = str(voice), repr(voice)
+    for display in (short, details):
+        assert voice.name in display
+        assert metadata.get("gender", "Unknown") in display
+    if "voice_tag" in metadata:
+        assert "General" in details
+
+
+@pytest.mark.parametrize(
     ("chunks", "raises", "expected_audio"),
     [
         ([], True, []),
