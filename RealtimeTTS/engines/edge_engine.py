@@ -17,28 +17,34 @@ class EdgeVoice:
         self.suggested_codec = suggested_codec
         self.voice_tag = voice_tag
 
+    def _format_gender(self):
+        if not self.gender:
+            return "Unknown"
+        BLUE = '\033[38;2;51;153;255m'
+        PINK = '\033[38;2;255;128;128m'
+        RESET = '\033[0m'
+        return f"{BLUE if self.gender.lower() == 'male' else PINK}{self.gender}{RESET}"
+
     def __str__(self):
         # ANSI color codes for short format
         YELLOW = '\033[33m'
         RESET = '\033[0m'
-        BLUE = '\033[38;2;51;153;255m'
-        PINK = '\033[38;2;255;128;128m'
 
-        return f"{YELLOW}{self.name}{RESET} ({BLUE if self.gender.lower() == 'male' else PINK}{self.gender}{RESET})"
+        return f"{YELLOW}{self.name}{RESET} ({self._format_gender()})"
 
     def __repr__(self):
         # ANSI color codes
         YELLOW = '\033[33m'
         RESET = '\033[0m'
-        BLUE = '\033[38;2;51;153;255m'
-        PINK = '\033[38;2;255;128;128m'
 
         # Format tags with proper indentation aligned with vertical bar
-        tags = '\n'.join(f"  • {k}: {YELLOW}{v}{RESET}" for k, v in self.voice_tag.items())
+        tags = '\n'.join(
+            f"  • {k}: {YELLOW}{v}{RESET}" for k, v in (self.voice_tag or {}).items()
+        )
 
         return f"""\
 Name:   {YELLOW}{self.name}{RESET}
-Gender: {BLUE if self.gender.lower() == 'male' else PINK}{self.gender}{RESET}
+Gender: {self._format_gender()}
 Full:   {YELLOW}{self.full_name}{RESET}
 Human:  {YELLOW}{self.friendly_name}{RESET}
 Locale: {YELLOW}{self.locale}{RESET}
