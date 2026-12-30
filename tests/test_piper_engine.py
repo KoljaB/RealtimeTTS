@@ -43,3 +43,14 @@ def test_set_voice_changes_the_selected_speaker(monkeypatch):
     engine.set_voice(PiperVoice("voice.onnx", speaker_id=3))
     assert engine.synthesize("Second speaker")
     assert speakers == ["0", "3"]
+
+
+def test_empty_piper_output_leaves_the_queue_empty_for_fallback(monkeypatch):
+    def run(args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, stdout=b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    engine = PiperEngine(voice=PiperVoice("voice.onnx"))
+
+    assert engine.synthesize("Hello") is False
+    assert engine.queue.empty()
