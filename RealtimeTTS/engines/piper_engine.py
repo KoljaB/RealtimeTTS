@@ -108,7 +108,7 @@ class PiperEngine(BaseEngine):
             sentence_count (int): The count of sentences synthesized so far, used for tracking progress.
 
         Returns:
-            bool: True if successful, False otherwise.
+            bool: True if Piper produced audio and it was queued.
         """
         super().synthesize(text, sentence_count)
 
@@ -147,7 +147,11 @@ class PiperEngine(BaseEngine):
                 check=True,              # Raises CalledProcessError on non-zero exit
                 shell=False              # No shell means no special quoting issues
             )
-            # Put the captured audio data in the queue
+            # Piper can exit successfully without writing any PCM. Let the
+            # stream try the next engine instead of reporting a silent success.
+            if not result.stdout:
+                return False
+
             self.queue.put(result.stdout)
 
             return True
