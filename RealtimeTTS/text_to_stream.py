@@ -29,6 +29,9 @@ import queue
 import time
 import wave
 
+logger = logging.getLogger(__name__)
+
+
 _s2s = None
 
 
@@ -60,7 +63,7 @@ class TextToAudioStream:
         muted: bool = False,
         frames_per_buffer: int = pa.paFramesPerBufferUnspecified,
         playout_chunk_size: int = -1,
-        level=logging.WARNING,
+        level=None,
         align_words: bool = False,
         word_aligner=None,
         alignment_blocking: bool = False,
@@ -165,7 +168,9 @@ class TextToAudioStream:
             level (int, optional):
                 The logging level to use for internal logging. Accepts standard
                 Python logging levels, such as `logging.DEBUG`, `logging.INFO`,
-                `logging.WARNING`, etc. Defaults to `logging.WARNING`.
+                `logging.WARNING`, etc. If not set, the level configured for
+                the `RealtimeTTS.text_to_stream` logger (or the root logger)
+                is used.
 
             align_words (bool, optional):
                 If True, capture synthesized sentence audio and use a forced
@@ -180,6 +185,9 @@ class TextToAudioStream:
                 If True, finish alignment after each synthesized sentence before
                 continuing. Defaults to False so generation is not blocked.
         """
+        self.level = level
+        if level is not None:
+            logger.setLevel(level)
         self.log_characters = log_characters
         self.on_text_stream_start = on_text_stream_start
         self.on_text_stream_stop = on_text_stream_stop
@@ -308,7 +316,7 @@ class TextToAudioStream:
         if hasattr(self, '_volume'):
             self.player.set_volume(self._volume)
 
-        logging.info(f"loaded engine {self.engine.engine_name}")
+        logger.info(f"loaded engine {self.engine.engine_name}")
 
     @property
     def volume(self) -> float:
@@ -524,7 +532,7 @@ class TextToAudioStream:
             self.play_thread = threading.Thread(target=self.play, args=args)
             self.play_thread.start()
         else:
-            logging.warning("play_async() called while already playing audio, skipping")
+            logger.warning("play_async() called while already playing audio, skipping")
 
     def play(
         self,
@@ -597,7 +605,7 @@ class TextToAudioStream:
 
         if is_external_call:
             if not self.play_lock.acquire(blocking=False):
-                logging.warning("play() called while already playing audio, skipping")
+                logger.warning("play() called while already playing audio, skipping")
                 return
             self._alignment_generation += 1
             self.engine.reset_audio_duration()
@@ -608,7 +616,7 @@ class TextToAudioStream:
         self.error_flag = False
 
         # Log the start of the stream
-        logging.info("stream start")
+        logger.info("stream start")
 
         tokenizer = tokenizer if tokenizer else self.tokenizer
         language = language if language else self.language
@@ -662,7 +670,7 @@ class TextToAudioStream:
 
                     self.abort_events.remove(abort_event)
                     self.stream_running = False
-                    logging.info("stream stop")
+                    logger.info("stream stop")
 
                     self.output_wavfile = None
                     self.chunk_callback = None
@@ -677,7 +685,7 @@ class TextToAudioStream:
                         self.on_audio_stream_stop()
 
                 # Once done, set the stream running flag to False and log the stream stop
-                logging.info("stream stop")
+                logger.info("stream stop")
 
                 # Accumulate the generated text and reset the character iterators
                 self.generated_text += self.char_iter.iterated_text
@@ -739,7 +747,7 @@ class TextToAudioStream:
                             try:
                                 self._set_active_voice(tag, voice)
                             except Exception as e:
-                                logging.warning(
+                                logger.warning(
                                     f'failed to switch voice for tag "{tag}": {e}'
                                 )
                             finally:
@@ -748,7 +756,7 @@ class TextToAudioStream:
                         if action_type == "pause":
                             tag, duration = action_value
                             try:
-                                logging.info(
+                                logger.info(
                                     f"Applying pause tag '{tag}' for {duration:.3f}s"
                                 )
                                 self._enqueue_silence(duration)
@@ -804,12 +812,12 @@ class TextToAudioStream:
                                         on_sentence_synthesized(sentence)
                                     synthesis_successful = True
                                 else:
-                                    logging.warning(
+                                    logger.warning(
                                         f'engine {self.engine.engine_name} failed to synthesize sentence "{sentence}", unknown error'
                                     )
 
                             except Exception as e:
-                                logging.warning(
+                                logger.warning(
                                     f'engine {self.engine.engine_name} failed to synthesize sentence "{sentence}" with error: {e}'
                                 )
                                 tb_str = traceback.format_exc()
@@ -824,16 +832,16 @@ class TextToAudioStream:
 
                             if engine_count == 1:
                                 time.sleep(0.2)
-                                logging.warning(
+                                logger.warning(
                                     f"engine {self.engine.engine_name} is the only engine available, can't switch to another engine"
                                 )
                                 break
 
                             if attempt + 1 == engine_count:
-                                logging.warning("all synthesis engines failed, skipping sentence")
+                                logger.warning("all synthesis engines failed, skipping sentence")
                                 break
 
-                            logging.warning(
+                            logger.warning(
                                 "fallback engine(s) available, switching to next engine"
                             )
                             self.engine_index = (self.engine_index + 1) % engine_count
@@ -871,7 +879,7 @@ class TextToAudioStream:
 
             except Exception as e:
                 self.error_flag = True
-                logging.warning(
+                logger.warning(
                     f"error in play() with engine {self.engine.engine_name}: {e}"
                 )
                 tb_str = traceback.format_exc()
@@ -885,7 +893,7 @@ class TextToAudioStream:
 
                     self.abort_events.remove(abort_event)
                     self.stream_running = False
-                    logging.info("stream stop")
+                    logger.info("stream stop")
 
                     self.output_wavfile = None
                     self.chunk_callback = None
@@ -903,7 +911,7 @@ class TextToAudioStream:
                 and not (sentence_count == 0 and not is_external_call)
             ):
 
-                logging.info(f"{len(self.char_iter.items)} unprocessed characters left, recursively calling play()")
+                logger.info(f"{len(self.char_iter.items)} unprocessed characters left, recursively calling play()")
 
                 # new text was feeded while playing audio but after the last character was processed
                 # we need to start another play() call (!recursively!)
@@ -949,7 +957,7 @@ class TextToAudioStream:
         Pauses playback of the synthesized audio stream (won't work properly with elevenlabs).
         """
         if self.is_playing():
-            logging.info("stream pause")
+            logger.info("stream pause")
             self.player.pause()
 
     def resume(self):
@@ -958,7 +966,7 @@ class TextToAudioStream:
         - won't work properly with elevenlabs
         """
         if self.is_playing():
-            logging.info("stream resume")
+            logger.info("stream resume")
             self.player.resume()
 
     def stop(self):
@@ -1018,7 +1026,7 @@ class TextToAudioStream:
         No parameters or returns.
         """
         latency = time.time() - self.stream_start_time
-        logging.info(f"Audio stream start, latency to first chunk: {latency:.2f}s")
+        logger.info(f"Audio stream start, latency to first chunk: {latency:.2f}s")
 
         if self.on_audio_stream_start:
             self.on_audio_stream_start()
@@ -1237,12 +1245,12 @@ class TextToAudioStream:
         if self._engine_has_native_word_timings(self.engine):
             return False
         if self.engine.can_consume_generators:
-            logging.warning(
+            logger.warning(
                 "Forced word alignment is only available for sentence/chunk engines."
             )
             return False
         if not is_alignable_stream_format(stream_format, channels, rate):
-            logging.warning(
+            logger.warning(
                 "Forced word alignment is unavailable for engine %s because "
                 "its stream format cannot be decoded.",
                 self.engine.engine_name,
@@ -1318,7 +1326,7 @@ class TextToAudioStream:
                     TimingInfo(start_time, end_time, str(alignment.word))
                 )
         except Exception as exc:
-            logging.warning("Forced word alignment failed: %s", exc)
+            logger.warning("Forced word alignment failed: %s", exc)
 
     def _extract_voice_switch_actions(self, text: str):
         """
@@ -1330,7 +1338,7 @@ class TextToAudioStream:
         """
         Switches the engine voice and stores the current active mapping.
         """
-        logging.info(f"Switching voice to tag '{tag}'")
+        logger.info(f"Switching voice to tag '{tag}'")
         self.engine.set_voice(voice)
         self.active_voice_tag = tag
         self.active_voice = voice
@@ -1345,7 +1353,7 @@ class TextToAudioStream:
         try:
             self.engine.set_voice(self.active_voice)
         except Exception as exc:
-            logging.warning(
+            logger.warning(
                 f"Could not reapply active voice tag '{self.active_voice_tag}' "
                 f"after engine switch: {exc}"
             )
@@ -1359,7 +1367,7 @@ class TextToAudioStream:
 
         stream_format, channels, sample_rate = self._output_stream_info()
         if sample_rate <= 0 or stream_format == pyaudio.paCustomFormat:
-            logging.warning(
+            logger.warning(
                 f"Cannot enqueue silence for engine {self.engine.engine_name} "
                 "because the stream format is not PCM."
             )
@@ -1427,7 +1435,7 @@ class TextToAudioStream:
             ):
                 # If the log_synthesis_chunks flag is True, log the current synthesis_chunk
                 if log_synthesis_chunks:
-                    logging.info(
+                    logger.info(
                         f'-- ["{synthesis_chunk}"], buffered {buffered_audio_seconds:1f}s'
                     )
 
@@ -1436,7 +1444,7 @@ class TextToAudioStream:
                 synthesis_chunk = ""
 
             else:
-                logging.info(
+                logger.info(
                     f"summing up chunks because buffer {buffered_audio_seconds:.1f} > threshold ({buffer_threshold_seconds:.1f}s)"
                 )
 
@@ -1444,7 +1452,7 @@ class TextToAudioStream:
         if synthesis_chunk:
             # If the log_synthesis_chunks flag is True, log the remaining synthesis_chunk
             if log_synthesis_chunks:
-                logging.info(
+                logger.info(
                     f'-- ["{synthesis_chunk}"], buffered {buffered_audio_seconds:.1f}s'
                 )
 
