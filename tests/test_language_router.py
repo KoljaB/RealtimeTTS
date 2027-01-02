@@ -51,6 +51,16 @@ def test_fasttext_label_maps_to_qwen_language_and_reports_latency():
     assert model.calls == [("Guten Tag, wie geht es dir?", 2)]
 
 
+@pytest.mark.parametrize("line_break", ["\n", "\r\n"])
+def test_fasttext_receives_wrapped_text_as_one_line(line_break):
+    model = FakeFastTextModel()
+    detector = FastTextLanguageDetector(model=model)
+
+    detector.detect(f"Guten Tag,{line_break}wie geht es dir?")
+
+    assert model.calls == [("Guten Tag, wie geht es dir?", 2)]
+
+
 def test_explicit_language_bypasses_detector_and_routes_variant():
     class DetectorThatMustNotRun:
         def detect(self, _text):
