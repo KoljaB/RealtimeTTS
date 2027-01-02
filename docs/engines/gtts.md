@@ -36,7 +36,7 @@ if __name__ == "__main__":
   tld="com")`.
 - `get_voices()` builds combinations from `gtts.lang.tts_langs()` and common
   TLDs.
-- Output is queued as mono 16-bit PCM at 22050 Hz after MP3-to-WAV conversion.
+- Output is queued as mono 16-bit PCM at 24000 Hz after MP3-to-WAV conversion.
 
 ## Troubleshooting
 

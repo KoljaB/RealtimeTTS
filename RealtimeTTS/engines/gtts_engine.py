@@ -62,9 +62,9 @@ class GTTSEngine(BaseEngine):
             tuple: A tuple containing the audio format, number of channels, and the sample rate.
                   - Format (int): The format of the audio stream. pyaudio.paInt16 represents 16-bit integers.
                   - Channels (int): The number of audio channels. 1 represents mono audio.
-                  - Sample Rate (int): The sample rate of the audio in Hz. 22050 represents 22.05kHz sample rate.
+                  - Sample Rate (int): The sample rate of the audio in Hz. Google Translate returns 24kHz audio.
         """
-        return pyaudio.paInt16, 1, 22050
+        return pyaudio.paInt16, 1, 24000
 
     def synthesize(self, text: str, sentence_count: int = 0) -> bool:
         """
